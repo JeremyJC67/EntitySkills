@@ -50,7 +50,7 @@ LEGAL_SUFFIXES = [
 
 # Build combined pattern: match suffix at end of string, optional trailing punctuation
 _SUFFIX_PATTERN = re.compile(
-    r"\s*[,.]?\s*(?:" + "|".join(LEGAL_SUFFIXES) + r")\s*[.]?\s*$",
+    r"(?:^|[\s,.])\s*(?:" + "|".join(LEGAL_SUFFIXES) + r")\s*[.]?\s*$",
     re.IGNORECASE
 )
 

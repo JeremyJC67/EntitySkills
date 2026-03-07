@@ -42,6 +42,11 @@ def test_normalize_legal_suffix_asian():
 def test_normalize_legal_suffix_no_suffix():
     assert normalize_legal_suffix("John Smith") == "John Smith"
 
+def test_normalize_legal_suffix_no_false_positive():
+    assert normalize_legal_suffix("STAG") == "STAG"
+    assert normalize_legal_suffix("NASA") == "NASA"
+    assert normalize_legal_suffix("Bag") == "Bag"
+
 def test_transliterate_ascii():
     assert transliterate("hello") == "hello"
 
