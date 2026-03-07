@@ -1,85 +1,185 @@
 ---
 name: entity-resolution
-description: [TODO: Complete and informative explanation of what the skill does and when to use it. Include WHEN to use this skill - specific scenarios, file types, or tasks that trigger it.]
+description: >
+  Multilingual entity resolution and record matching across cultures and languages.
+  Use when deduplicating records, matching customer/company names across datasets,
+  or resolving entities with cross-cultural name variants. Handles CJK names
+  (Chinese/Japanese/Korean), Arabic transliterations, Hispanic dual surnames,
+  patronymic naming (bin/binti/ibn), Korean romanization variants, and legal
+  entity suffix normalization. Triggers: record matching, deduplication, entity
+  resolution, fuzzy name matching, cross-language matching, merge duplicate records,
+  KYC name matching, or any task involving "are these the same person/company?"
 ---
 
-# Entity Resolution
+# Quick Start
 
-## Overview
+Follow the 3-step recipe: Normalize, Score, Decide.
 
-[TODO: 1-2 sentences explaining what this skill enables]
+```python
+from normalize import normalize
+from similarity import composite_score
 
-## Structuring This Skill
+name_a = normalize("José García López", entity_type="person")
+name_b = normalize("Jose Garcia Lopez", entity_type="person")
+score = composite_score(name_a, name_b)
+# score = 1.0 -> MATCH
+```
 
-[TODO: Choose the structure that best fits this skill's purpose. Common patterns:
+Run the CLI for batch resolution:
 
-**1. Workflow-Based** (best for sequential processes)
-- Works well when there are clear step-by-step procedures
-- Example: DOCX skill with "Workflow Decision Tree" → "Reading" → "Creating" → "Editing"
-- Structure: ## Overview → ## Workflow Decision Tree → ## Step 1 → ## Step 2...
+```bash
+python scripts/resolve.py --input-a records_a.csv --input-b records_b.csv --output results.json
+```
 
-**2. Task-Based** (best for tool collections)
-- Works well when the skill offers different operations/capabilities
-- Example: PDF skill with "Quick Start" → "Merge PDFs" → "Split PDFs" → "Extract Text"
-- Structure: ## Overview → ## Quick Start → ## Task Category 1 → ## Task Category 2...
+Interpret the 3-tier output:
 
-**3. Reference/Guidelines** (best for standards or specifications)
-- Works well for brand guidelines, coding standards, or requirements
-- Example: Brand styling with "Brand Guidelines" → "Colors" → "Typography" → "Features"
-- Structure: ## Overview → ## Guidelines → ## Specifications → ## Usage...
+| Tier       | Condition          | Action                      |
+|------------|--------------------|-----------------------------|
+| MATCH      | score >= T_HIGH    | Auto-merge the records      |
+| REVIEW     | T_LOW < score < T_HIGH | Flag for human review   |
+| NO_MATCH   | score <= T_LOW     | Auto-reject the pair        |
 
-**4. Capabilities-Based** (best for integrated systems)
-- Works well when the skill provides multiple interrelated features
-- Example: Product Management with "Core Capabilities" → numbered capability list
-- Structure: ## Overview → ## Core Capabilities → ### 1. Feature → ### 2. Feature...
+Default thresholds: T_HIGH=0.85, T_LOW=0.60.
 
-Patterns can be mixed and matched as needed. Most skills combine patterns (e.g., start with task-based, add workflow for complex operations).
+# Decision Tree
 
-Delete this entire "Structuring This Skill" section when done - it's just guidance.]
+Route to the appropriate reference based on data characteristics:
 
-## [TODO: Replace with the first main section based on chosen structure]
+- **CJK names** (Chinese/Japanese/Korean characters detected)
+  Read `references/cultural-patterns.md#cjk-names`
+- **Arabic names** (Mohammed variants, ibn/bin patterns)
+  Read `references/cultural-patterns.md#arabic-names`
+- **Hispanic names** (dual surnames, compound family names)
+  Read `references/cultural-patterns.md#hispanic-names`
+- **Patronymic names** (bin/binti, -son/-dottir patterns)
+  Read `references/cultural-patterns.md#patronymic-systems`
+- **Korean names** (romanization of 이/김/박 etc.)
+  Read `references/cultural-patterns.md#korean-romanization`
+- **Company/legal entity matching** (Ltd, GmbH, Inc suffixes)
+  Read `references/cultural-patterns.md#legal-entity-suffixes`
+- **Algorithm tuning needed** (adjusting weights or metrics)
+  Read `references/algorithms.md`
+- **Large datasets** (>1000 records, performance concerns)
+  Read `references/blocking-strategies.md`
 
-[TODO: Add content here. See examples in existing skills:
-- Code samples for technical skills
-- Decision trees for complex workflows
-- Concrete examples with realistic user requests
-- References to scripts/templates/references as needed]
+# Pipeline Architecture
 
-## Resources
+```
+Input Records -> Normalize -> Block -> Score -> Classify -> Output
+```
 
-This skill includes example resource directories that demonstrate how to organize different types of bundled resources:
+**Normalize** — Apply Unicode NFKD decomposition, case folding, whitespace
+normalization, and legal suffix stripping (for companies). Convert all text to a
+canonical form suitable for comparison.
 
-### scripts/
-Executable code (Python/Bash/etc.) that can be run directly to perform specific operations.
+**Block** — Partition records into candidate groups by blocking key (e.g., first
+N characters, phonetic code) to avoid O(n^2) pairwise comparisons. Essential for
+datasets with more than a few hundred records.
 
-**Examples from other skills:**
-- PDF skill: `fill_fillable_fields.py`, `extract_form_field_info.py` - utilities for PDF manipulation
-- DOCX skill: `document.py`, `utilities.py` - Python modules for document processing
+**Score** — Compute a composite similarity score from multiple metrics:
+Jaro-Winkler, Levenshtein ratio, token overlap, and phonetic matching. Each
+metric captures a different dimension of name similarity.
 
-**Appropriate for:** Python scripts, shell scripts, or any executable code that performs automation, data processing, or specific operations.
+**Classify** — Apply threshold-based classification to the composite score:
+- score >= T_HIGH (0.85) -> **MATCH** (auto-merge)
+- score <= T_LOW (0.60) -> **NO_MATCH** (auto-reject)
+- otherwise -> **REVIEW** (flag for human review)
 
-**Note:** Scripts may be executed without loading into context, but can still be read by Claude for patching or environment adjustments.
+**Output** — Emit results as JSON with pair IDs, scores, classifications, and
+per-metric breakdowns for auditability.
 
-### references/
-Documentation and reference material intended to be loaded into context to inform Claude's process and thinking.
+# Running the Scripts
 
-**Examples from other skills:**
-- Product management: `communication.md`, `context_building.md` - detailed workflow guides
-- BigQuery: API reference documentation and query examples
-- Finance: Schema documentation, company policies
+## scripts/normalize.py
 
-**Appropriate for:** In-depth documentation, API references, database schemas, comprehensive guides, or any detailed information that Claude should reference while working.
+Import and call normalization functions directly:
 
-### assets/
-Files not intended to be loaded into context, but rather used within the output Claude produces.
+```python
+from normalize import normalize, unicode_normalize, case_fold
+from normalize import normalize_whitespace, normalize_legal_suffix
+from normalize import transliterate
 
-**Examples from other skills:**
-- Brand styling: PowerPoint template files (.pptx), logo files
-- Frontend builder: HTML/React boilerplate project directories
-- Typography: Font files (.ttf, .woff2)
+# Full normalization pipeline
+clean = normalize("José García López", entity_type="person")
 
-**Appropriate for:** Templates, boilerplate code, document templates, images, icons, fonts, or any files meant to be copied or used in the final output.
+# Individual steps
+text = unicode_normalize("Müller")       # NFKD decomposition
+text = case_fold(text)                    # lowercase folding
+text = normalize_whitespace(text)         # collapse whitespace
+text = normalize_legal_suffix(text)       # strip Ltd/GmbH/Inc
+text = transliterate(text)               # romanize non-Latin scripts
+```
 
----
+## scripts/similarity.py
 
-**Any unneeded directories can be deleted.** Not every skill requires all three types of resources.
+Import and call scoring functions:
+
+```python
+from similarity import jaro_winkler, levenshtein_ratio
+from similarity import token_similarity, soundex, phonetic_match
+from similarity import composite_score
+
+# Individual metrics
+jw = jaro_winkler("smith", "smyth")       # 0.0-1.0
+lr = levenshtein_ratio("smith", "smyth")  # 0.0-1.0
+ts = token_similarity("John Smith", "Smith John")  # token overlap
+sx = soundex("Smith")                     # phonetic code
+pm = phonetic_match("Smith", "Smythe")    # boolean
+
+# Combined scoring (recommended)
+score = composite_score("John Smith", "Jon Smyth")
+```
+
+## scripts/resolve.py
+
+CLI usage:
+
+```bash
+python scripts/resolve.py \
+  --input-a A.csv \
+  --input-b B.csv \
+  --t-high 0.85 \
+  --t-low 0.60 \
+  --output results.json
+```
+
+| Argument      | Description                              | Default      |
+|---------------|------------------------------------------|--------------|
+| `--input-a`   | Path to first dataset (CSV)              | required     |
+| `--input-b`   | Path to second dataset (CSV)             | required     |
+| `--output`    | Path for output results (JSON)           | stdout       |
+| `--t-high`    | Upper threshold for MATCH classification | 0.85         |
+| `--t-low`     | Lower threshold for NO_MATCH             | 0.60         |
+| `--entity-type` | "person" or "company"                  | "person"     |
+| `--blocking`  | Blocking strategy name                   | "default"    |
+
+Library usage:
+
+```python
+from resolve import resolve
+
+results = resolve("a.csv", "b.csv", t_high=0.85, t_low=0.60)
+```
+
+# Threshold Guide
+
+Default thresholds: T_HIGH=0.85, T_LOW=0.60.
+
+Select a preset based on risk tolerance:
+
+| Preset                        | T_HIGH | T_LOW | Use Case                        |
+|-------------------------------|--------|-------|---------------------------------|
+| Conservative (KYC/AML)       | 0.90   | 0.70  | Regulatory, high-cost errors    |
+| Balanced (data migration)    | 0.80   | 0.55  | General deduplication           |
+| Aggressive (marketing dedup) | 0.75   | 0.50  | Broad matching, low-cost errors |
+
+For detailed threshold tuning, read `references/algorithms.md#threshold-tuning`.
+
+# When to Load References
+
+| Scenario                              | Load Reference                                       |
+|---------------------------------------|------------------------------------------------------|
+| CJK, Arabic, Hispanic, or Korean names | `references/cultural-patterns.md`                   |
+| Company or legal entity matching      | `references/cultural-patterns.md#legal-entity-suffixes` |
+| Tuning algorithm weights or metrics   | `references/algorithms.md`                           |
+| Large-scale matching (>1K records)    | `references/blocking-strategies.md`                  |
