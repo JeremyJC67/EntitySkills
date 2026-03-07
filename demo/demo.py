@@ -101,8 +101,9 @@ def naive_compare(name_a, name_b, method="exact"):
 
 def run_naive_phase(records_a, records_b, pairs, negatives):
     """Phase 1: Show how naive matching fails."""
-    print_header("PHASE 1: Without Entity Resolution")
-    print(f"  {DIM}Using standard string comparison methods...{RESET}\n")
+    print_header("PHASE 1: Claude Code WITHOUT Entity Resolution Skill")
+    print(f"  {DIM}What happens when you ask Claude to match records without the skill:{RESET}")
+    print(f"  {DIM}Claude tries standard string comparison — the same thing any developer would do.{RESET}\n")
 
     methods = [
         ("String equality (==)", "exact"),
@@ -175,8 +176,9 @@ def _print_pair(name_a, name_b, score, decision, desc):
 
 def run_skill_phase(records_a, records_b, pairs, negatives, cross_script):
     """Phase 2: Show entity resolution skill in action."""
-    print_header("PHASE 2: With Entity Resolution Skill")
-    print(f"  {DIM}Using normalize → score → classify pipeline...{RESET}")
+    print_header("PHASE 2: Claude Code WITH Entity Resolution Skill")
+    print(f"  {DIM}With the skill installed, Claude loads cultural patterns and uses{RESET}")
+    print(f"  {DIM}the normalize → score → classify pipeline automatically.{RESET}")
     print(f"  {DIM}Thresholds: T_HIGH=0.85 (auto-match), T_LOW=0.50 (auto-reject){RESET}\n")
 
     t_high, t_low = 0.85, 0.50
