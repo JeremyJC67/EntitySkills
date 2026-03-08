@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Entity Resolution Skill — Demo Recording</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap');
+
+  :root {
+    --bg: #0a0e14;
+    --terminal-bg: #0d1117;
+    --border: #1e2a3a;
+    --text: #c5cdd9;
+    --green: #3cec85;
+    --red: #f4556c;
+    --yellow: #ffb454;
+    --cyan: #39bae6;
+    --dim: #556677;
+    --bold: #e6e1cf;
+    --glow: rgba(60, 236, 133, 0.08);
+    --scanline: rgba(0, 0, 0, 0.03);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .window {
+    width: 100%;
+    max-width: 920px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px var(--border),
+      0 25px 60px rgba(0,0,0,0.5),
+      0 0 120px rgba(60, 236, 133, 0.03);
+    position: relative;
+  }
+
+  .titlebar {
+    background: linear-gradient(180deg, #1a2233 0%, #151d2b 100%);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    user-select: none;
+  }
+
+  .titlebar .dot {
+    width: 12px; height: 12px; border-radius: 50%;
+  }
+  .titlebar .dot.r { background: #f4556c; }
+  .titlebar .dot.y { background: #ffb454; }
+  .titlebar .dot.g { background: #3cec85; }
+
+  .titlebar .title {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--dim);
+    letter-spacing: 0.5px;
+  }
+
+  .terminal {
+    background: var(--terminal-bg);
+    padding: 20px 24px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    min-height: 520px;
+    max-height: 72vh;
+    overflow-y: auto;
+    position: relative;
+    scroll-behavior: smooth;
+  }
+
+  /* Scanline overlay */
+  .terminal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      var(--scanline) 0px,
+      var(--scanline) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .line {
+    white-space: pre-wrap;
+    word-break: break-all;
+    opacity: 0;
+    transform: translateY(2px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .line.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .line.empty { height: 1.65em; }
+
+  /* Text styling classes */
+  .bold { font-weight: 700; color: var(--bold); }
+  .dim { opacity: 0.5; }
+  .fg-green { color: var(--green); }
+  .fg-red { color: var(--red); }
+  .fg-yellow { color: var(--yellow); }
+  .fg-cyan { color: var(--cyan); }
+
+  /* Cursor blink */
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 16px;
+    background: var(--green);
+    animation: blink 1s step-end infinite;
+    vertical-align: text-bottom;
+    margin-left: 2px;
+    border-radius: 1px;
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  /* Controls bar */
+  .controls {
+    background: linear-gradient(180deg, #151d2b 0%, #1a2233 100%);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-top: 1px solid var(--border);
+    user-select: none;
+  }
+
+  .controls button {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 5px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .controls button:hover {
+    background: rgba(60, 236, 133, 0.08);
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .controls button.active {
+    background: rgba(60, 236, 133, 0.12);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .progress-wrap {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    cursor: pointer;
+    position: relative;
+  }
+  .progress-bar {
+    height: 100%;
+    background: var(--green);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px rgba(60, 236, 133, 0.3);
+  }
+
+  .speed-label {
+    font-size: 11px;
+    color: var(--dim);
+    min-width: 36px;
+    text-align: center;
+  }
+
+  .counter {
+    font-size: 11px;
+    color: var(--dim);
+    min-width: 60px;
+    text-align: right;
+  }
+
+  /* Branding footer */
+  .footer {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--dim);
+    letter-spacing: 1px;
+  }
+  .footer a {
+    color: var(--cyan);
+    text-decoration: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="window">
+  <div class="titlebar">
+    <div class="dot r"></div>
+    <div class="dot y"></div>
+    <div class="dot g"></div>
+    <div class="title">python3 demo/demo.py &mdash; Entity Resolution &amp; Record Matching</div>
+  </div>
+  <div class="terminal" id="terminal"></div>
+  <div class="controls">
+    <button id="btn-play" onclick="togglePlay()" title="Play / Pause">
+      <span id="play-icon">&#9654;</span> <span id="play-label">Play</span>
+    </button>
+    <button onclick="restart()" title="Restart">&#8634; Restart</button>
+    <div class="progress-wrap" id="progress-wrap" onclick="seekTo(event)">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+    <button onclick="cycleSpeed()" title="Playback speed">
+      <span class="speed-label" id="speed-label">1x</span>
+    </button>
+    <span class="counter" id="counter">0 / 0</span>
+  </div>
+</div>
+
+<div class="footer">
+  Entity Resolution Skill &bull; Claude Code Skills Hackathon &bull; Track A
+</div>
+
+<script>
+// ── TERMINAL LINES (pre-parsed from demo.py output) ──────────────────
+
+const C = { // shorthand for class combos
+  B: 'bold',
+  D: 'dim',
+  G: 'fg-green',
+  R: 'fg-red',
+  Y: 'fg-yellow',
+  C: 'fg-cyan',
+  BG: 'bold fg-green',
+  BR: 'bold fg-red',
+  BY: 'bold fg-yellow',
+  BC: 'bold fg-cyan',
+};
+
+function s(cls, text) {
+  return `<span class="${cls}">${esc(text)}</span>`;
+}
+function esc(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Each entry: { html: string, delay: number (ms before showing NEXT line) }
+// delay=0 means show immediately after previous
+const LINES = [
+  // ── Banner ──
+  { html: '', delay: 300 },
+  { html: s(C.BC, '\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557'), delay: 30 },
+  { html: s(C.BC, '\u2551     Entity Resolution & Record Matching \u2014 Live Demo                \u2551'), delay: 30 },
+  { html: s(C.BC, '\u2551     Matching 20 records across 6 cultural naming systems            \u2551'), delay: 30 },
+  { html: s(C.BC, '\u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d'), delay: 600 },
+
+  // ── Phase 1 header ──
+  { html: '', delay: 200 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 50 },
+  { html: s(C.B, '  PHASE 1: Claude Code WITHOUT Entity Resolution Skill'), delay: 50 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 300 },
+  { html: '', delay: 100 },
+  { html: s(C.D, '  What happens when you ask Claude to match records without the skill:'), delay: 50 },
+  { html: s(C.D, '  Claude tries standard string comparison \u2014 the same thing any developer would do.'), delay: 400 },
+
+  // ── String equality ──
+  { html: '', delay: 200 },
+  { html: s(C.BC, '\u2500\u2500 String equality (==) ' + '\u2500'.repeat(40)), delay: 300 },
+  { html: '', delay: 100 },
+  ...[
+    ['Muhammad Ali Al-Hassan',       'Mohamed Ali Alhassan',          false],
+    ['HSBC Holdings PLC',            'HSBC Holdings Public Limited',  false],
+    ['Garc\u00eda L\u00f3pez, Mar\u00eda del Carm', 'Maria del Carmen Garcia Lope',  false],
+    ['Siemens Aktiengesellschaft',   'Siemens AG',                    false],
+    ['Jos\u00e9 Eduardo dos Santos',      'Jose Eduardo Dos Santos',       false],
+    ['Ahmad bin Abdullah Al-Rashid', 'Ahmad Abdullah Al Rashid',      false],
+    ['Bj\u00f6rk Gu\u00f0mundsd\u00f3ttir',         'Bjork Gudmundsdottir',          false],
+    ['Mohammed bin Salman Al Saud',  'Mohammad Bin Salman Al-Saud',   false],
+    ['Soci\u00e9t\u00e9 G\u00e9n\u00e9rale S.A.',        'Societe Generale SA',           false],
+    ['Vladimir Vladimirovich Putin', 'Vladimir Vladimirovich Putin',  true],
+    ['Deutsche Bank Aktiengesellsc', 'Deutsche Bank AG',              false],
+    ['Mar\u00eda Fernanda Gonz\u00e1lez de P', 'Maria Fernanda Gonzalez',       false],
+    ['Samsung \uc8fc\uc2dd\ud68c\uc0ac',                 'Samsung Co., Ltd.',             false],
+    ['Abdul Rahman ibn Ibrahim',     'Abdulrahman Ibrahim',           false],
+  ].map(([a, b, m]) => ({
+    html: `  ${m ? s(C.G,'\u2713') : s(C.R,'\u2717')} ${esc(a.padEnd(28))} vs ${esc(b.padEnd(28))}`,
+    delay: 80
+  })),
+  { html: '', delay: 50 },
+  { html: s(C.D, '  Pairs found: 1/14 | Recall: 7% | False positives: 0'), delay: 400 },
+
+  // ── toLowerCase ──
+  { html: '', delay: 200 },
+  { html: s(C.BC, '\u2500\u2500 toLowerCase() ' + '\u2500'.repeat(47)), delay: 300 },
+  { html: '', delay: 100 },
+  ...[
+    ['Muhammad Ali Al-Hassan',       'Mohamed Ali Alhassan',          false],
+    ['HSBC Holdings PLC',            'HSBC Holdings Public Limited',  false],
+    ['Garc\u00eda L\u00f3pez, Mar\u00eda del Carm', 'Maria del Carmen Garcia Lope',  false],
+    ['Siemens Aktiengesellschaft',   'Siemens AG',                    false],
+    ['Jos\u00e9 Eduardo dos Santos',      'Jose Eduardo Dos Santos',       false],
+    ['Ahmad bin Abdullah Al-Rashid', 'Ahmad Abdullah Al Rashid',      false],
+    ['Bj\u00f6rk Gu\u00f0mundsd\u00f3ttir',         'Bjork Gudmundsdottir',          false],
+    ['Mohammed bin Salman Al Saud',  'Mohammad Bin Salman Al-Saud',   false],
+    ['Soci\u00e9t\u00e9 G\u00e9n\u00e9rale S.A.',        'Societe Generale SA',           false],
+    ['Vladimir Vladimirovich Putin', 'Vladimir Vladimirovich Putin',  true],
+    ['Deutsche Bank Aktiengesellsc', 'Deutsche Bank AG',              false],
+    ['Mar\u00eda Fernanda Gonz\u00e1lez de P', 'Maria Fernanda Gonzalez',       false],
+    ['Samsung \uc8fc\uc2dd\ud68c\uc0ac',                 'Samsung Co., Ltd.',             false],
+    ['Abdul Rahman ibn Ibrahim',     'Abdulrahman Ibrahim',           false],
+  ].map(([a, b, m]) => ({
+    html: `  ${m ? s(C.G,'\u2713') : s(C.R,'\u2717')} ${esc(a.padEnd(28))} vs ${esc(b.padEnd(28))}`,
+    delay: 50
+  })),
+  { html: '', delay: 50 },
+  { html: s(C.D, '  Pairs found: 1/14 | Recall: 7% | False positives: 0'), delay: 400 },
+
+  // ── Strip punctuation + lower ──
+  { html: '', delay: 200 },
+  { html: s(C.BC, '\u2500\u2500 Strip punctuation + lower ' + '\u2500'.repeat(35)), delay: 300 },
+  { html: '', delay: 100 },
+  ...[
+    ['Muhammad Ali Al-Hassan',       'Mohamed Ali Alhassan',          false],
+    ['HSBC Holdings PLC',            'HSBC Holdings Public Limited',  false],
+    ['Garc\u00eda L\u00f3pez, Mar\u00eda del Carm', 'Maria del Carmen Garcia Lope',  false],
+    ['Siemens Aktiengesellschaft',   'Siemens AG',                    false],
+    ['Jos\u00e9 Eduardo dos Santos',      'Jose Eduardo Dos Santos',       false],
+    ['Ahmad bin Abdullah Al-Rashid', 'Ahmad Abdullah Al Rashid',      false],
+    ['Bj\u00f6rk Gu\u00f0mundsd\u00f3ttir',         'Bjork Gudmundsdottir',          false],
+    ['Mohammed bin Salman Al Saud',  'Mohammad Bin Salman Al-Saud',   false],
+    ['Soci\u00e9t\u00e9 G\u00e9n\u00e9rale S.A.',        'Societe Generale SA',           false],
+    ['Vladimir Vladimirovich Putin', 'Vladimir Vladimirovich Putin',  true],
+    ['Deutsche Bank Aktiengesellsc', 'Deutsche Bank AG',              false],
+    ['Mar\u00eda Fernanda Gonz\u00e1lez de P', 'Maria Fernanda Gonzalez',       false],
+    ['Samsung \uc8fc\uc2dd\ud68c\uc0ac',                 'Samsung Co., Ltd.',             false],
+    ['Abdul Rahman ibn Ibrahim',     'Abdulrahman Ibrahim',           false],
+  ].map(([a, b, m]) => ({
+    html: `  ${m ? s(C.G,'\u2713') : s(C.R,'\u2717')} ${esc(a.padEnd(28))} vs ${esc(b.padEnd(28))}`,
+    delay: 50
+  })),
+  { html: '', delay: 50 },
+  { html: s(C.D, '  Pairs found: 1/14 | Recall: 7% | False positives: 0'), delay: 800 },
+
+  // ══════════════════════════════════════════════════════════════════
+  // ── PHASE 2 ──
+  // ══════════════════════════════════════════════════════════════════
+  { html: '', delay: 300 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 50 },
+  { html: s(C.B, '  PHASE 2: Claude Code WITH Entity Resolution Skill'), delay: 50 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 300 },
+  { html: '', delay: 100 },
+  { html: s(C.D, '  With the skill installed, Claude loads cultural patterns and uses'), delay: 50 },
+  { html: s(C.D, '  the normalize \u2192 score \u2192 classify pipeline automatically.'), delay: 50 },
+  { html: s(C.D, '  Thresholds: T_HIGH=0.85 (auto-match), T_LOW=0.50 (auto-reject)'), delay: 400 },
+
+  // ── Same-Script Pairs ──
+  { html: '', delay: 200 },
+  { html: s(C.BC, '\u2500\u2500 Same-Script Pairs (14 pairs across 6 naming systems) ' + '\u2500'.repeat(12)), delay: 300 },
+  { html: '', delay: 100 },
+
+  // Each scored pair: [name_a, name_b, score, decision, desc]
+  ...[
+    ['Muhammad Ali Al-Hassan',     'Mohamed Ali Alhassan',       0.69, 'REVIEW', 'Arabic transliteration: Muhammad\u2192Mohamed, Al-Hassan\u2192Alhassan'],
+    ['HSBC Holdings PLC',          'HSBC Holdings Public Limit', 1.00, 'MATCH',  'Legal suffix: PLC \u2192 Public Limited Company'],
+    ['Garc\u00eda L\u00f3pez, Mar\u00eda del Ca', 'Maria del Carmen Garcia Lo', 0.66, 'REVIEW', 'Hispanic: dual surname + accent + compound first name'],
+    ['Siemens Aktiengesellschaft', 'Siemens AG',                 1.00, 'MATCH',  'German legal: Aktiengesellschaft \u2192 AG'],
+    ['Jos\u00e9 Eduardo dos Santos',    'Jose Eduardo Dos Santos',    1.00, 'MATCH',  'Portuguese: accent stripping (Jos\u00e9\u2192Jose)'],
+    ['Ahmad bin Abdullah Al-Rash', 'Ahmad Abdullah Al Rashid',   0.90, 'MATCH',  'Patronymic: dropped \'bin\' connector'],
+    ['Bj\u00f6rk Gu\u00f0mundsd\u00f3ttir',       'Bjork Gudmundsdottir',       1.00, 'MATCH',  'Icelandic: \u00f6\u2192o, \u00f0\u2192d (special chars)'],
+    ['Mohammed bin Salman Al Sau', 'Mohammad Bin Salman Al-Sau', 0.88, 'MATCH',  'Saudi: Mohammed\u2192Mohammad, bin\u2192Bin, Al Saud\u2192Al-Saud'],
+    ['Soci\u00e9t\u00e9 G\u00e9n\u00e9rale S.A.',      'Societe Generale SA',        1.00, 'MATCH',  'French: Soci\u00e9t\u00e9 G\u00e9n\u00e9rale S.A. \u2192 Societe Generale SA'],
+    ['Vladimir Vladimirovich Put', 'Vladimir Vladimirovich Put', 1.00, 'MATCH',  'Cyrillic\u2192Latin: Vladimir Putin (identical transliteration)'],
+    ['Deutsche Bank Aktiengesell', 'Deutsche Bank AG',           1.00, 'MATCH',  'German: Deutsche Bank Aktiengesellschaft \u2192 AG'],
+    ['Mar\u00eda Fernanda Gonz\u00e1lez de', 'Maria Fernanda Gonzalez',    0.84, 'REVIEW', 'Hispanic married: Gonz\u00e1lez de P\u00e9rez \u2192 Gonzalez (dropped)'],
+    ['Samsung \uc8fc\uc2dd\ud68c\uc0ac',               'Samsung Co., Ltd.',          1.00, 'MATCH',  'Korean legal: \uc8fc\uc2dd\ud68c\uc0ac \u2192 Co., Ltd.'],
+    ['Abdul Rahman ibn Ibrahim',   'Abdulrahman Ibrahim',        0.74, 'REVIEW', 'Arabic: Abdul Rahman ibn Ibrahim \u2192 Abdulrahman Ibrahim'],
+  ].flatMap(([a, b, score, dec, desc]) => {
+    let icon;
+    if (dec === 'MATCH')  icon = s(C.G, '\u2705 MATCH ');
+    else if (dec === 'REVIEW') icon = s(C.Y, '\uD83D\uDD0D REVIEW');
+    else icon = s(C.R, '\u274c MISS  ');
+    return [
+      { html: `  ${icon} (${score.toFixed(2)}) ${esc(a.padEnd(26))} \u2194 ${esc(b.padEnd(26))}`, delay: 120 },
+      { html: s(C.D, `           ${desc}`), delay: 60 },
+    ];
+  }),
+
+  // ── Cross-Script Pairs ──
+  { html: '', delay: 300 },
+  { html: s(C.BC, '\u2500\u2500 Cross-Script Pairs (require transliteration library) ' + '\u2500'.repeat(10)), delay: 200 },
+  { html: '', delay: 50 },
+  { html: s(C.D, '  These pairs cross writing systems (Hangul\u2192Latin, Hanzi\u2192Pinyin,'), delay: 50 },
+  { html: s(C.D, '  Kanji\u2192English). Stdlib can\'t transliterate CJK \u2014 needs pypinyin,'), delay: 50 },
+  { html: s(C.D, '  hangul-romanize, or similar. Shown here to demonstrate the frontier.'), delay: 200 },
+  { html: '', delay: 100 },
+
+  ...[
+    ['\uc774\ubbfc\ud638',                        'Lee Min-Ho',                'Korean: \uc774\ubbfc\ud638 \u2192 Lee Min-Ho (Hangul\u2192Latin)'],
+    ['\u30c8\u30e8\u30bf\u81ea\u52d5\u8eca\u682a\u5f0f\u4f1a\u793e',                 'Toyota Motor Corporation',   'Japanese: \u30c8\u30e8\u30bf\u81ea\u52d5\u8eca\u682a\u5f0f\u4f1a\u793e \u2192 Toyota Motor Corp (Kanji\u2192English)'],
+    ['\u65b9\u79c0\u5b9d',                        'Fang Xiubao',               'Chinese: \u65b9\u79c0\u5b9d \u2192 Fang Xiubao (Hanzi\u2192Pinyin)'],
+    ['\ubc15\uc9c0\uc131',                        'Park Ji-Sung',              'Korean: \ubc15\uc9c0\uc131 \u2192 Park Ji-Sung (Hangul\u2192Latin)'],
+  ].flatMap(([a, b, desc]) => [
+    { html: s(C.D, `  \u26a0\ufe0f  NEEDS EXT (0.00) ${a.padEnd(26)} \u2194 ${b.padEnd(26)}`), delay: 100 },
+    { html: s(C.D, `           ${desc}`), delay: 60 },
+  ]),
+
+  // ── True Negatives ──
+  { html: '', delay: 200 },
+  { html: s(C.BC, '\u2500\u2500 True Negative Pairs (should NOT match) ' + '\u2500'.repeat(22)), delay: 200 },
+  { html: '', delay: 100 },
+
+  { html: `  ${s(C.G, '\u2705 REJECT')} (0.41) ${'John Robert Smith'.padEnd(26)} \u2194 ${'Jane Marie Doe'.padEnd(26)}`, delay: 120 },
+  { html: s(C.D, '           Different people: John Smith \u2260 Jane Doe'), delay: 60 },
+  { html: `  ${s(C.G, '\u2705 REJECT')} (0.29) ${'Apple Inc.'.padEnd(26)} \u2194 ${'Google LLC'.padEnd(26)}`, delay: 120 },
+  { html: s(C.D, '           Different companies: Apple Inc \u2260 Google LLC'), delay: 60 },
+
+  // ══════════════════════════════════════════════════════════════════
+  // ── SCOREBOARD ──
+  // ══════════════════════════════════════════════════════════════════
+  { html: '', delay: 600 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 50 },
+  { html: s(C.B, '  SCOREBOARD: Naive vs Entity Resolution'), delay: 50 },
+  { html: s(C.B, '\u2550'.repeat(72)), delay: 400 },
+  { html: '', delay: 100 },
+  { html: s(C.D, '  Comparing on 14 same-script pairs (excluding 4 cross-script CJK pairs)'), delay: 200 },
+  { html: '', delay: 100 },
+  { html: `  ${s(C.B, 'Approach'.padEnd(36))} ${s(C.B, 'Found'.padStart(7))} ${s(C.B, 'Recall'.padStart(8))} ${s(C.B, 'FP'.padStart(4))}`, delay: 100 },
+  { html: '  ' + '\u2500'.repeat(58), delay: 100 },
+  { html: `  ${'String equality (==)'.padEnd(36)} ${'1/14'.padStart(7)} ${s(C.R, '7%'.padStart(8))} ${'0'.padStart(4)}`, delay: 150 },
+  { html: `  ${'toLowerCase()'.padEnd(36)} ${'1/14'.padStart(7)} ${s(C.R, '7%'.padStart(8))} ${'0'.padStart(4)}`, delay: 150 },
+  { html: `  ${'Strip punctuation + lower'.padEnd(36)} ${'1/14'.padStart(7)} ${s(C.R, '7%'.padStart(8))} ${'0'.padStart(4)}`, delay: 150 },
+  { html: '  ' + '\u2500'.repeat(58), delay: 200 },
+  { html: `  ${s(C.B, 'Entity Resolution Skill'.padEnd(36))} ${s(C.B, '14/14'.padStart(7))} ${s(C.BG, '100%'.padStart(8))} ${s(C.B, '0'.padStart(4))}`, delay: 400 },
+  { html: '', delay: 200 },
+  { html: `  ${s(C.G, '\u2705 Auto-matched:     10')}  ${s(C.D, '(score \u2265 0.85, merge automatically)')}`, delay: 100 },
+  { html: `  ${s(C.Y, '\uD83D\uDD0D Needs review:      4')}  ${s(C.D, '(0.50 < score < 0.85, human decides)')}`, delay: 100 },
+  { html: `  ${s(C.R, '\u274c Missed:            0')}  ${s(C.D, '(score \u2264 0.50, incorrectly rejected)')}`, delay: 100 },
+  { html: `  ${s(C.G, '\u2705 Correct rejects:   2')}  ${s(C.D, '(true negatives correctly rejected)')}`, delay: 200 },
+  { html: '', delay: 100 },
+  { html: s(C.D, '  + 4 cross-script pairs (Hangul/Hanzi/Kanji \u2192 Latin) need external'), delay: 50 },
+  { html: s(C.D, '    transliteration libraries (pypinyin, hangul-romanize) \u2014 known frontier.'), delay: 400 },
+  { html: '', delay: 200 },
+  { html: s(C.BC, '  "toLowerCase() doesn\'t work when your'), delay: 100 },
+  { html: s(C.BC, '   customers speak 12 languages."'), delay: 0 },
+  { html: '', delay: 0 },
+];
+
+// Flatten (the spread arrays produce nested)
+const lines = LINES.flat();
+
+// ── PLAYBACK ENGINE ──────────────────────────────────────────────────
+
+const terminal = document.getElementById('terminal');
+const progressBar = document.getElementById('progress-bar');
+const playIcon = document.getElementById('play-icon');
+const playLabel = document.getElementById('play-label');
+const counterEl = document.getElementById('counter');
+const speedLabel = document.getElementById('speed-label');
+
+let currentLine = 0;
+let playing = false;
+let timer = null;
+let speed = 1;
+const speeds = [0.5, 1, 2, 4, 8];
+let speedIdx = 1;
+
+// Pre-render all line elements (hidden)
+const lineEls = [];
+lines.forEach((l, i) => {
+  const div = document.createElement('div');
+  div.className = l.html === '' ? 'line empty' : 'line';
+  div.innerHTML = l.html || '&nbsp;';
+  terminal.appendChild(div);
+  lineEls.push(div);
+});
+
+// Cursor element
+const cursorEl = document.createElement('span');
+cursorEl.className = 'cursor';
+terminal.appendChild(cursorEl);
+
+updateCounter();
+
+function showLine(idx) {
+  if (idx < lineEls.length) {
+    lineEls[idx].classList.add('visible');
+    // Scroll to keep current line visible
+    lineEls[idx].scrollIntoView({ block: 'end', behavior: 'smooth' });
+    // Move cursor after last visible line
+    lineEls[idx].appendChild(cursorEl);
+  }
+}
+
+function updateCounter() {
+  counterEl.textContent = `${currentLine} / ${lines.length}`;
+  progressBar.style.width = `${(currentLine / lines.length) * 100}%`;
+}
+
+function scheduleNext() {
+  if (!playing || currentLine >= lines.length) {
+    if (currentLine >= lines.length) {
+      playing = false;
+      playIcon.textContent = '\u21bb';
+      playLabel.textContent = 'Replay';
+      cursorEl.style.display = 'none';
+    }
+    return;
+  }
+
+  showLine(currentLine);
+  currentLine++;
+  updateCounter();
+
+  const delay = currentLine < lines.length
+    ? (lines[currentLine - 1].delay || 30) / speed
+    : 0;
+
+  timer = setTimeout(scheduleNext, delay);
+}
+
+function togglePlay() {
+  if (currentLine >= lines.length) {
+    restart();
+    return;
+  }
+  playing = !playing;
+  if (playing) {
+    playIcon.textContent = '\u23f8';
+    playLabel.textContent = 'Pause';
+    cursorEl.style.display = '';
+    scheduleNext();
+  } else {
+    playIcon.textContent = '\u25b6';
+    playLabel.textContent = 'Play';
+    clearTimeout(timer);
+  }
+}
+
+function restart() {
+  clearTimeout(timer);
+  playing = false;
+  currentLine = 0;
+  lineEls.forEach(el => el.classList.remove('visible'));
+  cursorEl.style.display = '';
+  terminal.prepend(cursorEl); // move cursor to top
+  updateCounter();
+  // Auto-play after restart
+  playing = true;
+  playIcon.textContent = '\u23f8';
+  playLabel.textContent = 'Pause';
+  scheduleNext();
+}
+
+function seekTo(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const targetLine = Math.floor(pct * lines.length);
+
+  clearTimeout(timer);
+
+  // If seeking backward, hide lines after target
+  if (targetLine < currentLine) {
+    for (let i = targetLine; i < lines.length; i++) {
+      lineEls[i].classList.remove('visible');
+    }
+  }
+  // If seeking forward, show all lines up to target
+  for (let i = 0; i < targetLine; i++) {
+    lineEls[i].classList.add('visible');
+  }
+
+  currentLine = targetLine;
+  updateCounter();
+
+  if (currentLine > 0) {
+    lineEls[currentLine - 1].appendChild(cursorEl);
+    lineEls[currentLine - 1].scrollIntoView({ block: 'end', behavior: 'auto' });
+  }
+
+  if (playing) scheduleNext();
+}
+
+function cycleSpeed() {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  speed = speeds[speedIdx];
+  speedLabel.textContent = speed + 'x';
+}
+
+// Auto-play on load
+window.addEventListener('load', () => {
+  setTimeout(togglePlay, 800);
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'KeyR') { restart(); }
+  if (e.code === 'ArrowRight') { cycleSpeed(); }
+});
+</script>
+
+</body>
+</html>
